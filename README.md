@@ -66,3 +66,9 @@ Positions may be separated with `|` (for example `ST|LW`). Ratings should be num
 ## Disclaimer
 
 This project is a fan-made companion. It does not modify game files or connect to EA services. Scores are estimates from configurable heuristics, not official EA ratings or guarantees.
+
+## Live app
+
+The GitHub Pages deployment is published at: https://stewykes-source.github.io/fc-assistant-manager/
+
+The app is a local-first MVP. Squad changes and settings are stored in the current browser on the device; they are not synchronised between devices. The included player records are fictional demo data, not an official EA player database.
