@@ -1,0 +1,10 @@
+{
+  "name": "Touchline — FC Assistant Manager",
+  "short_name": "Touchline",
+  "description": "Local-first football intelligence for Career Mode.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d1219",
+  "theme_color": "#10151d",
+  "icons": []
+}
