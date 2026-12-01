@@ -54,7 +54,7 @@ const roleWeights: Record<string, Record<string, number>> = {
 
 export function roleScore(player: Player, role: string): number {
   const weights = roleWeights[role] ?? roleWeights[player.position[0]] ?? roleWeights.CM;
-  const base = Object.entries(weights).reduce((sum,[key,weight]) => sum + player[key as keyof Player] as number * weight, 0);
+  const base = Object.entries(weights).reduce((sum,[key,weight]) => sum + Number(player[key as keyof Player]) * weight, 0);
   const positional = player.position.includes(role) ? 7 : player.position.some(p => (role==="LW"||role==="RW") && (p==="LM"||p==="RM")) ? 2 : -5;
   const growth = Math.max(0, Math.min(6, (player.potential-player.overall)*.35));
   return Math.max(0, Math.min(100, Math.round(base + positional + growth)));
