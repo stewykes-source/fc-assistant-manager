@@ -1,3 +1,4 @@
+import { parseFootballCsv } from "./importer";
 export type Player = {
   id: string; name: string; age: number; position: string[]; club: string;
   overall: number; potential: number; value: number; wage: number;
@@ -67,26 +68,7 @@ export function money(value:number): string {
 }
 
 export function parseCsv(text:string): Player[] {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) throw new Error("CSV needs a header and at least one player row.");
-  const headers = lines[0].split(",").map(x=>x.trim().toLowerCase());
-  const required = ["name","age","position","club","overall","potential","value","wage","pace","shooting","passing","dribbling","defending","physical"];
-  const missing = required.filter(x=>!headers.includes(x));
-  if (missing.length) throw new Error("Missing CSV columns: " + missing.join(", "));
-  const read = (cells:string[], key:string) => cells[headers.indexOf(key)] ?? "";
-  return lines.slice(1).filter(Boolean).map((line,index)=>{
-    const cells = line.split(",").map(x=>x.trim());
-    const number = (key:string) => Number(read(cells,key)) || 0;
-    const name = read(cells,"name");
-    if (!name) throw new Error("Player row " + (index+2) + " has no name.");
-    return {
-      id: crypto.randomUUID(), name, age:number("age"), position:read(cells,"position").split("|").map(x=>x.trim()).filter(Boolean),
-      club:read(cells,"club"), overall:number("overall"), potential:number("potential"), value:number("value"), wage:number("wage"),
-      pace:number("pace"), shooting:number("shooting"), passing:number("passing"), dribbling:number("dribbling"), defending:number("defending"), physical:number("physical"),
-      nationality:read(cells,"nationality"), preferredFoot:read(cells,"preferredfoot") || "Right",
-      weakFoot:number("weakfoot"), skillMoves:number("skillmoves"), playstyles:read(cells,"playstyles"), shortlisted:false
-    } as Player;
-  });
+  return parseFootballCsv(text);
 }
 
 export function toCsv(players:Player[]): string {
