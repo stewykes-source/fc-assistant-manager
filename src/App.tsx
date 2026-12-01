@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { demoPlayers, money, parseCsv, presets, roleScore, toCsv, type Player, type TacticalPreset } from "./engine";
+
+type Tab = "Overview" | "Squad" | "Tactics" | "Scouting" | "Player data";
+const STORAGE = "touchline-fc-assistant-v1";
+
+function loadPlayers(): Player[] {
+  try { const saved = localStorage.getItem(STORAGE); if (saved) return JSON.parse(saved).players ?? demoPlayers; } catch {}
+  return demoPlayers;
+}
+function loadTactic(): TacticalPreset {
+  try { const saved = JSON.parse(localStorage.getItem(STORAGE) || "{}"); return saved.tactic ?? presets[0]; } catch { return presets[0]; }
+}
+function initials(name:string) { return name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase(); }
+
+export default function App() {
+  const [tab,setTab] = useState<Tab>("Overview");
+  const [players,setPlayers] = useState<Player[]>(loadPlayers);
+  const [tactic,setTactic] = useState<TacticalPreset>(loadTactic);
+  const [query,setQuery] = useState("");
+  const [position,setPosition] = useState("All positions");
+  const [role,setRole] = useState("ST");
+  const [notice,setNotice] = useState("");
+  const [showAdd,setShowAdd] = useState(false);
+  const [draft,setDraft] = useState({name:"",age:"20",position:"ST",club:"",overall:"70",potential:"80"});
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(()=>{ localStorage.setItem(STORAGE,JSON.stringify({players,tactic})); },[players,tactic]);
+  useEffect(()=>{ if(!notice) return; const t=window.setTimeout(()=>setNotice(""),3500); return ()=>window.clearTimeout(t); },[notice]);
+
+  const filtered = useMemo(()=>players.filter(p=>
+    (p.name+" "+p.club+" "+p.nationality).toLowerCase().includes(query.toLowerCase()) &&
+    (position==="All positions" || p.position.includes(position))
+  ),[players,query,position]);
+  const shortlisted = players.filter(p=>p.shortlisted);
+  const average = players.length ? Math.round(players.reduce((s,p)=>s+p.overall,0)/players.length) : 0;
+  const topProspects = [...players].sort((a,b)=>(b.potential-b.overall)-(a.potential-a.overall)).slice(0,4);
+  const nav:Tab[] = ["Overview","Squad","Tactics","Scouting","Player data"];
+
+  function toggleShortlist(id:string) { setPlayers(ps=>ps.map(p=>p.id===id?{...p,shortlisted:!p.shortlisted}:p)); }
+  function importFile(file?:File) {
+    if(!file) return;
+    const reader=new FileReader();
+    reader.onload=()=>{ try { const rows=parseCsv(String(reader.result)); setPlayers(ps=>[...ps,...rows]); setNotice("Imported "+rows.length+" players successfully."); } catch(e) { setNotice(e instanceof Error?e.message:"Could not import CSV."); } };
+    reader.readAsText(file);
+  }
+  function addPlayer() {
+    if(!draft.name.trim()) { setNotice("Enter a player name first."); return; }
+    const n=(v:string)=>Number(v)||0;
+    const p:Player={id:crypto.randomUUID(),name:draft.name.trim(),age:n(draft.age),position:draft.position.split("/"),club:draft.club||"Unassigned",overall:n(draft.overall),potential:n(draft.potential),value:0,wage:0,pace:n(draft.overall),shooting:n(draft.overall),passing:n(draft.overall),dribbling:n(draft.overall),defending:n(draft.overall),physical:n(draft.overall),nationality:"",preferredFoot:"Right",weakFoot:3,skillMoves:3,playstyles:"",shortlisted:false};
+    setPlayers(ps=>[p,...ps]); setShowAdd(false); setDraft({name:"",age:"20",position:"ST",club:"",overall:"70",potential:"80"}); setNotice("Player added. Edit/import full attributes for better scouting results.");
+  }
+  function updateTactic(key:keyof TacticalPreset,value:string|number) { setTactic(t=>({...t,[key]:value})); }
+  function exportData() {
+    const blob=new Blob([toCsv(players)],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="touchline-players.csv"; a.click(); URL.revokeObjectURL(url);
+  }
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark">T</div><div><b>TOUCHLINE</b><span>CAREER INTELLIGENCE</span></div></div>
+      <div className="club-card"><div className="club-crest">N</div><div><strong>Northbridge FC</strong><small>MANAGER WORKSPACE</small></div><span className="live-dot"/></div>
+      <div className="nav-label">WORKSPACE</div>
+      <nav>{nav.map((item,i)=><button key={item} className={tab===item?"nav-item active":"nav-item"} onClick={()=>setTab(item)}><span className="nav-icon">{["◈","♧","⌘","⌕","▤"][i]}</span>{item}{item==="Scouting"&&<span className="nav-count">{shortlisted.length}</span>}</button>)}</nav>
+      <div className="sidebar-bottom"><div className="offline"><span className="live-dot"/> LOCAL MODE ACTIVE</div><p>Your workspace is stored on this device.</p><div className="version">FC 26 · FOUNDATION BUILD 0.1</div></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><div className="breadcrumb">WORKSPACE <span>/</span> {tab.toUpperCase()}</div><div className="top-actions"><span className="season">SEASON 2025/26</span><div className="avatar">AM</div></div></header>
+      <div className="content">
+        {tab==="Overview"&&<><div className="page-heading"><div><div className="eyebrow">THE MANAGER'S DESK</div><h1>Good afternoon, Manager.</h1><p>Your football operation at a glance. Make every decision count.</p></div><button className="primary" onClick={()=>setTab("Scouting")}>＋ Find players</button></div>
+          <div className="hero"><div className="hero-copy"><div className="hero-kicker">YOUR CLUB. YOUR VISION.</div><h2>Build a team that<br/><em>plays your way.</em></h2><p>Squad intelligence, tactical identity and smarter recruitment — all in one place.</p><button className="hero-button" onClick={()=>setTab("Tactics")}>Explore tactical identity <span>↗</span></button></div><div className="pitch-art"><div className="pitch-circle"/><div className="pitch-box top"/><div className="pitch-box bottom"/><div className="pitch-line"/><span className="pitch-player p1"/><span className="pitch-player p2"/><span className="pitch-player p3"/><span className="pitch-player p4"/><span className="pitch-player p5"/></div><div className="hero-orb"/></div>
+          <div className="section-head"><div><h3>Club intelligence</h3><p>Key numbers from your current player database</p></div><span className="muted-tag">LIVE WORKSPACE</span></div>
+          <div className="stats-grid"><Stat label="PLAYERS TRACKED" value={players.length.toString().padStart(2,"0")} foot="In your database" icon="♙"/><Stat label="AVERAGE OVERALL" value={average.toString()} foot="Squad-wide rating" icon="◎"/><Stat label="SHORTLISTED" value={shortlisted.length.toString().padStart(2,"0")} foot="Recruitment targets" icon="⌕"/><Stat label="YOUTH UPSIDE" value={topProspects.length?Math.round(topProspects.reduce((s,p)=>s+p.potential,0)/topProspects.length).toString():"—"} foot="Top 4 potential average" icon="↗"/></div>
+          <div className="two-col"><section className="panel"><div className="panel-head"><div><h3>Priority prospects</h3><p>Highest development headroom in your database</p></div><button className="text-button" onClick={()=>setTab("Scouting")}>View scouting ↗</button></div><div className="prospect-list">{topProspects.map((p,i)=><div className="prospect-row" key={p.id}><div className="rank">{String(i+1).padStart(2,"0")}</div><div className="player-avatar">{initials(p.name)}</div><div className="player-main"><b>{p.name}</b><small>{p.position.join(" / ")} · {p.club}</small></div><div className="rating"><b>{p.overall}</b><small>OVR</small></div><div className="potential"><b>{p.potential}</b><small>POT</small></div></div>)}</div></section>
+          <section className="panel tactic-panel"><div className="panel-head"><div><h3>Current philosophy</h3><p>Your tactical identity</p></div><span className="tactic-icon">⌘</span></div><div className="tactic-name">{tactic.name}</div><div className="tactic-formation">{tactic.formation} <span>·</span> {tactic.mentality}</div><p className="tactic-description">{tactic.description}</p><div className="meter-line"><span>DEFENSIVE LINE</span><b>{tactic.depth}/100</b></div><div className="meter"><i style={{width:tactic.depth+"%"}}/></div><button className="outline-button" onClick={()=>setTab("Tactics")}>Configure tactics <span>↗</span></button></section></div>
+          <div className="disclaimer">DEMO WORKSPACE · The sample players are fictional. Import your own permitted FC database to power the analysis.</div>
+        </>}
+        {tab==="Squad"&&<><PageTitle eyebrow="SQUAD MANAGEMENT" title="Know your players." desc="Review your squad, track key attributes and build your shortlist." action={<button className="primary" onClick={()=>setShowAdd(true)}>＋ Add player</button>}/><div className="toolbar"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search player or club…"/><select value={position} onChange={e=>setPosition(e.target.value)}>{["All positions","GK","CB","LB","RB","CDM","CM","CAM","LW","RW","ST"].map(x=><option>{x}</option>)}</select><button className="outline-button" onClick={exportData}>↓ Export CSV</button></div><PlayerTable players={filtered} onToggle={toggleShortlist}/></>}
+        {tab==="Tactics"&&<><PageTitle eyebrow="TACTICAL DEPARTMENT" title="Define your identity." desc="Choose a philosophy, then tune the details to suit your squad."/><div className="tactic-layout"><section className="panel"><div className="panel-head"><div><h3>Philosophy presets</h3><p>Start with a style, then make it yours</p></div><span className="muted-tag">11 PRESETS</span></div><div className="preset-grid">{presets.map(p=><button key={p.name} onClick={()=>setTactic(p)} className={tactic.name===p.name?"preset selected":"preset"}><span className="preset-symbol">{p.name==="Low Block"?"▥":p.name==="Wing Play"?"⇄":p.name==="Gegenpressing"?"⚡":"◈"}</span><b>{p.name}</b><small>{p.formation}</small></button>)}</div></section><section className="panel editor"><div className="panel-head"><div><h3>Match model</h3><p>Adjust your tactical settings</p></div><span className="edit-pill">EDITABLE</span></div><label>TACTICAL NAME<input value={tactic.name} onChange={e=>updateTactic("name",e.target.value)}/></label><label>FORMATION<select value={tactic.formation} onChange={e=>updateTactic("formation",e.target.value)}>{["4-3-3","4-2-3-1","4-4-2","4-1-4-1","3-4-2-1","3-5-2","5-4-1","5-2-3"].map(x=><option>{x}</option>)}</select></label><label>MENTALITY<select value={tactic.mentality} onChange={e=>updateTactic("mentality",e.target.value)}>{["Defensive","Balanced","Attacking"].map(x=><option>{x}</option>)}</select></label><Range label="ATTACKING WIDTH" value={tactic.width} onChange={v=>updateTactic("width",v)}/><Range label="DEFENSIVE DEPTH" value={tactic.depth} onChange={v=>updateTactic("depth",v)}/><label>BUILD-UP STYLE<select value={tactic.buildUp} onChange={e=>updateTactic("buildUp",e.target.value)}>{["Balanced","Short Passing","Long Ball","Counter"].map(x=><option>{x}</option>)}</select></label><label>CHANCE CREATION<select value={tactic.chanceCreation} onChange={e=>updateTactic("chanceCreation",e.target.value)}>{["Balanced","Possession","Forward Runs","Wide"].map(x=><option>{x}</option>)}</select></label><label>PHILOSOPHY NOTES<textarea value={tactic.description} onChange={e=>updateTactic("description",e.target.value)}/></label><button className="primary full" onClick={()=>setNotice("Tactical identity saved on this device.")}>Save tactical identity</button></section></div></>}
+        {tab==="Scouting"&&<><PageTitle eyebrow="RECRUITMENT & SCOUTING" title="Find your next difference-maker." desc="Rank players by role fit, development headroom and squad needs — transparently."/><div className="scout-controls panel"><div><label>ROLE TO RECRUIT FOR</label><select value={role} onChange={e=>setRole(e.target.value)}>{["GK","CB","LB","RB","CDM","CM","CAM","LW","RW","ST"].map(x=><option>{x}</option>)}</select></div><div className="scout-note"><b>How the score works</b><span>Role-weighted attributes + positional fit + capped development upside. A heuristic, not an official EA rating.</span></div></div><div className="panel"><div className="panel-head"><div><h3>Role-fit rankings</h3><p>{players.length} players evaluated for {role}</p></div><span className="muted-tag">DETERMINISTIC ENGINE</span></div><div className="scout-list">{[...players].sort((a,b)=>roleScore(b,role)-roleScore(a,role)).map((p,i)=><div className="scout-row" key={p.id}><span className="rank">{String(i+1).padStart(2,"0")}</span><div className="player-avatar">{initials(p.name)}</div><div className="player-main"><b>{p.name}</b><small>{p.position.join(" / ")} · {p.club} · Age {p.age}</small></div><div className="scout-score"><b>{roleScore(p,role)}</b><small>ROLE FIT</small></div><div className="scout-upside"><b>+{Math.max(0,p.potential-p.overall)}</b><small>UPSIDE</small></div><button className={p.shortlisted?"star-button starred":"star-button"} onClick={()=>toggleShortlist(p.id)}>{p.shortlisted?"★":"☆"}</button></div>)}</div></div></>}
+        {tab==="Player data"&&<><PageTitle eyebrow="DATABASE CONTROL" title="Your football knowledge base." desc="Import a dataset you have the right to use, or export your workspace for backup." action={<button className="primary" onClick={()=>fileRef.current?.click()}>↑ Import CSV</button>}/><input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e=>importFile(e.target.files?.[0])}/><div className="data-cards"><div className="panel data-card"><div className="data-icon">⇧</div><h3>Import player database</h3><p>Load a CSV with player ratings, positions, potential, value and attributes. New records are added to this workspace.</p><button className="outline-button" onClick={()=>fileRef.current?.click()}>Choose CSV file</button></div><div className="panel data-card"><div className="data-icon">⇩</div><h3>Export your database</h3><p>Download your current player records as a CSV file for backup, editing or use on another device.</p><button className="outline-button" onClick={exportData}>Download CSV</button></div><div className="panel data-card"><div className="data-icon">◇</div><h3>Data integrity</h3><p>Keep original source, game edition and import date with future datasets. Career-specific changes will be stored separately from master records.</p><span className="status-line"><i/> LOCAL STORAGE ENABLED</span></div></div><div className="panel schema-panel"><div className="panel-head"><div><h3>Import schema</h3><p>Required columns for CSV ingestion</p></div><button className="text-button" onClick={()=>setNotice("CSV schema: name,age,position,club,overall,potential,value,wage,pace,shooting,passing,dribbling,defending,physical")}>View required fields</button></div><code>name, age, position, club, overall, potential, value, wage, pace, shooting, passing, dribbling, defending, physical</code><p>Optional: nationality, preferredFoot, weakFoot, skillMoves, playstyles. Multiple positions can be separated with a vertical bar.</p></div><div className="disclaimer">No proprietary EA database is included. Demo records are fictional placeholders. Your imported data remains in this browser profile.</div></>}
+      </div>
+    </main>
+    {showAdd&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="eyebrow">SQUAD DATABASE</div><h2>Add a player</h2></div><button className="close" onClick={()=>setShowAdd(false)}>×</button></div><div className="form-grid"><label>PLAYER NAME<input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="e.g. Jamie Smith"/></label><label>AGE<input type="number" value={draft.age} onChange={e=>setDraft({...draft,age:e.target.value})}/></label><label>POSITION<select value={draft.position} onChange={e=>setDraft({...draft,position:e.target.value})}>{["GK","CB","LB","RB","CDM","CM","CAM","LW","RW","ST"].map(x=><option>{x}</option>)}</select></label><label>CLUB<input value={draft.club} onChange={e=>setDraft({...draft,club:e.target.value})} placeholder="Club name"/></label><label>OVERALL<input type="number" min="1" max="99" value={draft.overall} onChange={e=>setDraft({...draft,overall:e.target.value})}/></label><label>POTENTIAL<input type="number" min="1" max="99" value={draft.potential} onChange={e=>setDraft({...draft,potential:e.target.value})}/></label></div><p className="modal-hint">For accurate role-fit analysis, import the player's full attributes using CSV.</p><button className="primary full" onClick={addPlayer}>Add to player database</button></div></div>}
+    {notice&&<div className="toast">{notice}</div>}
+  </div>;
+}
+
+function Stat({label,value,foot,icon}:{label:string,value:string,foot:string,icon:string}) { return <div className="stat-card"><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{foot}</small></div>; }
+function PageTitle({eyebrow,title,desc,action}:{eyebrow:string,title:string,desc:string,action?:React.ReactNode}) { return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>{action}</div>; }
+function Range({label,value,onChange}:{label:string,value:number,onChange:(v:number)=>void}) { return <div className="range-field"><div><label>{label}</label><b>{value}</b></div><input type="range" min="0" max="100" value={value} onChange={e=>onChange(Number(e.target.value))}/></div>; }
+function PlayerTable({players,onToggle}:{players:Player[],onToggle:(id:string)=>void}) { return <div className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>PLAYER</th><th>POSITION</th><th>AGE</th><th>OVR</th><th>POT</th><th>VALUE</th><th>CLUB</th><th>LIST</th></tr></thead><tbody>{players.map(p=><tr key={p.id}><td><div className="table-player"><span className="player-avatar">{initials(p.name)}</span><b>{p.name}</b></div></td><td>{p.position.join(" / ")}</td><td>{p.age}</td><td><span className="rating-chip">{p.overall}</span></td><td>{p.potential}</td><td>{money(p.value)}</td><td>{p.club}</td><td><button className={p.shortlisted?"star-button starred":"star-button"} onClick={()=>onToggle(p.id)}>{p.shortlisted?"★":"☆"}</button></td></tr>)}</tbody></table>{players.length===0&&<div className="empty">No players match this search.</div>}</div></div>; }
